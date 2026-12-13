@@ -16,9 +16,9 @@
     </style>
 </head>
 <body>
-    <h1>Мой ИИ без цензуры</h1>
+    <h1>Мой ИИ (Hugging Face)</h1>
     <div id="chat-box">
-        <div class="ai-msg">Привет! Я готов отвечать на твои вопросы. Спрашивай.</div>
+        <div class="ai-msg">Привет! Я готов отвечать на твои вопросы.</div>
     </div>
     <div id="input-area">
         <input type="text" id="user-input" placeholder="Напиши сообщение..." onkeypress="if(event.key === 'Enter') sendMessage()">
@@ -34,21 +34,20 @@
             
             if (!text) return;
 
-            // Блокируем кнопку и показываем сообщение пользователя
             btn.disabled = true;
             btn.innerText = "...";
             chatBox.innerHTML += `<div class="user-msg"><b>Ты:</b> ${text}</div>`;
             input.value = '';
             chatBox.scrollTop = chatBox.scrollHeight;
 
-            // Твой токен Hugging Face
             const HF_TOKEN = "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";
-            
-            // Модель (если эта не работает, попробуй "mistralai/Mistral-7B-Instruct-v0.2")
             const MODEL_ID = "HuggingFaceH4/zephyr-7b-beta"; 
 
+            // ИСПОЛЬЗУЕМ CORS-ПРОКСИ, ЧТОБЫ БРАУЗЕР НЕ БЛОКИРОВАЛ ЗАПРОС
+            const url = `https://corsproxy.io/?https://api-inference.huggingface.co/models/${MODEL_ID}`;
+
             try {
-                const response = await fetch(`https://api-inference.huggingface.co/models/${MODEL_ID}`, {
+                const response = await fetch(url, {
                     method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${HF_TOKEN}`,
@@ -65,11 +64,13 @@
                 });
 
                 if (!response.ok) {
-                    // Если модель спит, HF выдает ошибку 503
                     if (response.status === 503) {
-                        throw new Error("Модель загружается на серверах Hugging Face. Подожди 20 секунд и попробуй снова.");
+                        throw new Error("Модель загружается (503). Подожди 20 секунд и попробуй снова.");
                     }
-                    throw new Error(`Ошибка сервера: ${response.status}. Проверь токен или название модели.`);
+                    if (response.status === 401) {
+                        throw new Error("Неверный токен (401). Токен мог быть отозван.");
+                    }
+                    throw new Error(`Ошибка: ${response.status}`);
                 }
 
                 const data = await response.json();
@@ -77,6 +78,8 @@
                 let reply = "Не удалось разобрать ответ.";
                 if (Array.isArray(data) && data[0] && data[0].generated_text) {
                     reply = data[0].generated_text;
+                } else if (data.error) {
+                    reply = "Ошибка от HF: " + data.error;
                 }
 
                 chatBox.innerHTML += `<div class="ai-msg"><b>ИИ:</b> ${reply}</div>`;
@@ -84,7 +87,6 @@
             } catch (error) {
                 chatBox.innerHTML += `<div class="ai-msg" style="color: #f38ba8; border-left-color: #f38ba8;"><b>Ошибка:</b> ${error.message}</div>`;
             } finally {
-                // Возвращаем кнопку в исходное состояние
                 btn.disabled = false;
                 btn.innerText = "Отправить";
                 chatBox.scrollTop = chatBox.scrollHeight;
